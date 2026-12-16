@@ -22,8 +22,9 @@ speaker's recording. Emotion recordings condition delivery as well as identity.
 configuration, and Pocket TTS implementation used for playback. A matching
 filename or `.safetensors` extension does not establish compatibility.
 
-This document is an implementation plan and operating guide. It does not add
-profile selection or a notebook to the application.
+This document is an implementation plan and operating guide. The repository
+includes a Colab voice-profile notebook, but neither it nor the application
+currently adds voice-pack selection to real-time playback.
 
 ## 2. What the repository supports today
 
@@ -33,7 +34,7 @@ profile selection or a notebook to the application.
 | [speak.py](speak.py) | Calls `PersonalVoice(".")` and generates a fixed example | Uses the root voice; no CLI selector |
 | [realtime.py](realtime.py) | Uses the script directory as its package directory and loads that directory's `emotions` folder | No `--voice` or `--voice-dir` option |
 | [voice_studio.py](voice_studio.py) | Exports per-emotion states with `make-voices`; renders using `speak --voice-dir` | Already supports separate folders |
-| Notebook | No `.ipynb` file was found in the repository during this review | Proposed workflow in section 7 |
+| [my-voice.ipynb](my-voice.ipynb) | Colab-oriented export/test prototype for one named Pocket TTS model and one voice prompt | Exports a profile; it does not add app-level selection |
 
 Two differences matter:
 
@@ -272,88 +273,23 @@ Prefer the profile-selector implementation below over repeated manual copying.
 Do not swap live files while the application is running: voice states are loaded
 at startup, and changing disk files does not reliably change the active voice.
 
-## 7. Notebook: responsibility, requirements, and cell plan
+## 7. Voice preparation notebook
 
-### Is there an existing notebook?
+The repository's [my-voice.ipynb](my-voice.ipynb) is a Colab-oriented profile
+export prototype. Its current input is one WAV at `/content/prompt3.wav`; it
+exports one voice state using the named `english_18m_2026-10` model. It does not
+train model weights, create emotion states, validate recording quality, or add
+a selector to the real-time app.
 
-No preparation notebook was found in this checkout. Consequently, its original
-name, training process, or external location cannot be verified.
+The notebook has separate packaging paths. Its first build cell deletes and
+recreates `/content/personal_voice_model`; a later offline-packaging cell instead
+expects `/content/personal_voice_offline` and model files that earlier cells
+do not create. Read the notebook-specific instructions and privacy/compatibility
+cautions in [VOICE_NOTEBOOK_GUIDE.md](VOICE_NOTEBOOK_GUIDE.md) before running it.
 
-Proposed new notebook: `prepare_voice_pack.ipynb`.
-Its job should be **recording validation, conditioning-state export, and preview**,
-not model training. The application should consume its exported pack without
-requiring Jupyter at playback time.
-
-### Inputs and software
-
-| Requirement | Details |
-| --- | --- |
-| Kernel | Use the project's Python environment to avoid package/API mismatches |
-| Notebook support | Jupyter support in VS Code and `ipykernel` in that environment, if missing |
-| Export libraries | Pocket TTS, PyTorch, SoundFile, PyYAML; NumPy for audio checks |
-| Local model assets | The exact weights, tokenizer, and template used by the local engine |
-| Source recordings | Neutral WAV and optional same-speaker emotion WAVs |
-| Output location | A new private folder, with explicit confirmation before overwriting |
-| Listening equipment | Headphones for source and generated-audio review |
-
-Use an external recording application if convenient; direct microphone recording
-inside the notebook is optional, not a required new dependency.
-
-### Cell-by-cell specification
-
-| Cell | Responsibility | Required result |
-| --- | --- | --- |
-| 1. Instructions | Explain consent, privacy, shared model versus voice state, and supported language | User understands what will be created |
-| 2. Parameters | Set project directory, anonymous pack ID, input folder, output folder, and selected emotions | One place to change for the next speaker |
-| 3. Preflight | Check imports, versions, local assets, output collisions, and required neutral recording | Fail clearly before expensive loading |
-| 4. Recording inspection | Display duration, channels, sample rate, peak level, finite samples, and silence warnings; play each source | Reject empty/non-finite/silent files and prompts exceeding the chosen 30-second limit; flag clipping for re-recording |
-| 5. Preparation | Preserve originals; downmix/resample selected copies if needed; trim unwanted silence with review | Clean, explicit prepared inputs; no destructive edits |
-| 6. Load model once | Resolve template model/tokenizer paths against the project directory; write a temporary resolved YAML; load with `TTSModel.load_model(config=...)` | Same local model configuration as the engine, without requiring an existing root voice |
-| 7. Export base state | Condition on neutral audio and export with `export_model_state` | `voice.safetensors` |
-| 8. Export emotions | Condition separately on each available emotion recording with the same model | Corresponding `states\<emotion>.safetensors` |
-| 9. Round-trip preview | Reload each exported state and generate fixed unseen evaluation sentences | A playable neutral preview and previews for each available emotion |
-| 10. Package and metadata | Copy selected prompts, write model fingerprints/version and asset inventory; check every referenced file | Complete pack in the proposed layout |
-| 11. Handoff | Display pack path, compatibility summary, review checklist, and supported playback instructions | No automatic overwrite of the active voice |
-
-Resolve both weights fields and the tokenizer path as the current engine does.
-Do not load `PersonalVoice` just to prepare the first pack: that constructor
-already requires root `voice.safetensors` to exist.
-
-The core export sequence uses existing public Pocket TTS APIs:
-
-```text
-Load exact local configuration once
-  -> get_state_for_audio_prompt(prepared neutral WAV)
-  -> export_model_state(base state, voice.safetensors)
-  -> repeat conditioning/export for each available emotion
-  -> reload saved states
-  -> generate and listen to evaluation speech
-```
-
-Store the base state before generation, and use independent/copy-safe states
-for previews so generation does not contaminate the exported conditioning state.
-Never describe a successful export alone as proof that the voice sounds correct.
-
-### What changes for the next speaker?
-
-Change only the pack ID, source recording folder, and fresh destination folder.
-Run validation, export, and previews again. Keep the model selection unchanged
-unless intentionally migrating models.
-
-### Offline and privacy boundaries
-
-- Prefer local preparation rather than a hosted notebook for private voices.
-- Do not upload recordings or voice states to third-party notebook services
-  without the speaker's informed permission.
-- Provision dependencies/model assets first. Verify local-only export in a fresh
-  process with network access disabled before promising offline operation.
-- The engine enables Hugging Face offline mode when imported. Avoid importing
-  it before any intentional first-time download in the notebook.
-- Do not put recordings, states, consent records, API keys, or personal identifiers
-  into notebook outputs intended for sharing.
-- Raw recordings can be archived privately after export, but the current
-  real-time engine still needs emotion WAVs. Do not remove those active inputs
-  until cached emotion-state loading is implemented.
+For private voice recordings, note that Colab processes uploaded audio in its
+hosted runtime. Do not assume a profile exported with the notebook's named model
+is compatible with the application's local YAML-configured model.
 
 ## 8. Implementation plan for easy application-wide switching
 
@@ -361,7 +297,7 @@ unless intentionally migrating models.
 
 1. Identify/fingerprint the actual local weights, tokenizer, and configuration.
 2. Define the manifest and private pack location.
-3. Build the preparation notebook described above.
+3. Align the existing notebook with the agreed pack format and model configuration.
 4. Prepare two clearly distinguishable, consented speaker packs.
 5. Validate both with the same local configuration used for playback.
 

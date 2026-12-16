@@ -1,7 +1,7 @@
 # English real-time voice assistant
 
-For multiple speakers, recording requirements, and a proposed voice-preparation
-notebook workflow, see [Multi-voice setup guide](MULTI_VOICE_SETUP.md).
+For multiple speakers and recording requirements, see [multi-voice setup](README.md).
+For the current notebook workflow, see [voice notebook guide](VOICE_NOTEBOOK_GUIDE.md).
 
 Talk into your microphone, receive a streamed Groq response, and hear it in your
 existing Pocket TTS voice. Microphone and generated audio stay in memory: the app
