@@ -1,0 +1,14 @@
+/model/
+/key.txt
+/.env
+/.env.*
+/.venv/
+/config_local.yaml
+/voice.safetensors
+/emotions/
+/bank/
+/my_fillers/
+__pycache__/
+*.py[cod]
+*.wav
+*.mp3
